@@ -27,6 +27,8 @@ model User {
   toolExecutions ToolExecution[]
   knowledgeFiles KnowledgeFile[]
   mcpServers     McpServer[]
+  workflows      Workflow[]
+  workflowRuns   WorkflowRun[]
 
   @@map("users")
 }
@@ -95,6 +97,12 @@ model Agent {
   activityLogs   ActivityLog[]
   agentTools     AgentTool[]
   mcpServers     McpServer[]
+  coordinatorWorkflows Workflow[]     @relation("CoordinatorWorkflows")
+  workflowTasks        WorkflowTask[]
+  sentAgentMessages    AgentMessage[] @relation("SentAgentMessages")
+  receivedAgentMessages AgentMessage[] @relation("ReceivedAgentMessages")
+  coordinatorRuns      WorkflowRun[]  @relation("CoordinatorRuns")
+  workflowNodes        WorkflowNode[]
 
   @@index([userId])
   @@index([userId, deletedAt])
@@ -458,4 +466,153 @@ model ActivityLog {
   @@index([createdAt])
   @@index([userId, createdAt])
   @@map("activity_logs")
+}
+
+// ─── Multi-Agent Workflows ───────────────────────────────────────────────────
+
+enum WorkflowRunStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum WorkflowTaskStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  SKIPPED
+}
+
+enum WorkflowAgentRole {
+  COORDINATOR
+  PLANNER
+  RESEARCH
+  CODING
+  REVIEW
+  DOCS
+  CUSTOM
+}
+
+model Workflow {
+  id                 String   @id @default(cuid())
+  userId             String   @map("user_id")
+  coordinatorAgentId String   @map("coordinator_agent_id")
+  name               String
+  description        String   @default("")
+  isDefault          Boolean  @default(false) @map("is_default")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coordinatorAgent Agent          @relation("CoordinatorWorkflows", fields: [coordinatorAgentId], references: [id], onDelete: Cascade)
+  nodes            WorkflowNode[]
+  runs             WorkflowRun[]
+
+  @@index([userId])
+  @@index([coordinatorAgentId])
+  @@map("workflows")
+}
+
+model WorkflowNode {
+  id            String            @id @default(cuid())
+  workflowId    String            @map("workflow_id")
+  agentId       String?           @map("agent_id")
+  role          WorkflowAgentRole @default(CUSTOM)
+  label         String
+  order         Int               @default(0)
+  parallelGroup Int?              @map("parallel_group")
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+
+  workflow Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  agent    Agent?   @relation(fields: [agentId], references: [id], onDelete: SetNull)
+
+  @@index([workflowId])
+  @@index([agentId])
+  @@map("workflow_nodes")
+}
+
+model WorkflowRun {
+  id                 String            @id @default(cuid())
+  workflowId         String?           @map("workflow_id")
+  userId             String            @map("user_id")
+  coordinatorAgentId String            @map("coordinator_agent_id")
+  userPrompt         String            @map("user_prompt")
+  status             WorkflowRunStatus @default(PENDING)
+  finalResponse      String?           @map("final_response")
+  analytics          Json?
+  startedAt          DateTime?         @map("started_at")
+  completedAt        DateTime?         @map("completed_at")
+  createdAt          DateTime          @default(now()) @map("created_at")
+  updatedAt          DateTime          @updatedAt @map("updated_at")
+
+  workflow         Workflow?      @relation(fields: [workflowId], references: [id], onDelete: SetNull)
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coordinatorAgent Agent          @relation("CoordinatorRuns", fields: [coordinatorAgentId], references: [id], onDelete: Cascade)
+  tasks            WorkflowTask[]
+  messages         AgentMessage[]
+
+  @@index([userId])
+  @@index([coordinatorAgentId])
+  @@index([workflowId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("workflow_runs")
+}
+
+model WorkflowTask {
+  id            String             @id @default(cuid())
+  runId         String             @map("run_id")
+  agentId       String             @map("agent_id")
+  role          WorkflowAgentRole  @default(CUSTOM)
+  title         String
+  description   String             @default("")
+  status        WorkflowTaskStatus @default(PENDING)
+  order         Int                @default(0)
+  parallelGroup Int?               @map("parallel_group")
+  input         String             @default("")
+  output        String?
+  metrics       Json?
+  error         String?
+  startedAt     DateTime?          @map("started_at")
+  completedAt   DateTime?          @map("completed_at")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+
+  run      WorkflowRun    @relation(fields: [runId], references: [id], onDelete: Cascade)
+  agent    Agent          @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  messages AgentMessage[]
+
+  @@index([runId])
+  @@index([agentId])
+  @@index([status])
+  @@index([runId, order])
+  @@map("workflow_tasks")
+}
+
+model AgentMessage {
+  id              String   @id @default(cuid())
+  runId           String   @map("run_id")
+  taskId          String?  @map("task_id")
+  senderAgentId   String   @map("sender_agent_id")
+  receiverAgentId String?  @map("receiver_agent_id")
+  taskSummary     String   @default("") @map("task_summary")
+  context         String   @default("")
+  output          String   @default("")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  run          WorkflowRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
+  workflowTask WorkflowTask? @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  sender   Agent         @relation("SentAgentMessages", fields: [senderAgentId], references: [id], onDelete: Cascade)
+  receiver Agent?        @relation("ReceivedAgentMessages", fields: [receiverAgentId], references: [id], onDelete: SetNull)
+
+  @@index([runId])
+  @@index([taskId])
+  @@index([senderAgentId])
+  @@index([receiverAgentId])
+  @@index([createdAt])
+  @@map("agent_messages")
 }
