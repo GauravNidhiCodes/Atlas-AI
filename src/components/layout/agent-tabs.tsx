@@ -12,6 +12,8 @@ const tabs = [
   { name: "Chat", href: (id: string) => `/agents/${id}` },
   { name: "Knowledge", href: (id: string) => `/agents/${id}/knowledge` },
   { name: "Memory", href: (id: string) => `/agents/${id}/memory` },
+  { name: "Tools", href: (id: string) => `/agents/${id}/tools` },
+  { name: "Settings", href: (id: string) => `/agents/${id}/settings` },
   { name: "Playground", href: (id: string) => `/agents/${id}/playground` },
 ];
 

@@ -104,6 +104,14 @@ export interface StreamChatHandlers {
   onStreamStart?: (prefix?: string) => void;
   onRetrievalContext?: (citations: import("@/lib/knowledge/types").RetrievalCitation[], chunkCount: number) => void;
   onMemoryContext?: (memories: import("@/lib/memory/types").MemoryContextItem[], count: number) => void;
+  onToolStatus?: (phase: string, message: string, toolName?: string) => void;
+  onToolResult?: (
+    toolName: string,
+    input: unknown,
+    output: unknown,
+    durationMs: number,
+    success: boolean
+  ) => void;
   onTextDelta?: (delta: string, fullText: string) => void;
   onDone?: (message: ChatMessage) => void;
   onAborted?: (partial: string) => void;
@@ -234,6 +242,18 @@ function dispatchStreamEvent(
       break;
     case "memory_context":
       handlers.onMemoryContext?.(event.memories, event.count);
+      break;
+    case "tool_status":
+      handlers.onToolStatus?.(event.phase, event.message, event.toolName);
+      break;
+    case "tool_result":
+      handlers.onToolResult?.(
+        event.toolName,
+        event.input,
+        event.output,
+        event.durationMs,
+        event.success
+      );
       break;
     case "retrieval_context":
       handlers.onRetrievalContext?.(event.citations, event.chunkCount);

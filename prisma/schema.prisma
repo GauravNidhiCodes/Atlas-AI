@@ -26,6 +26,7 @@ model User {
   activityLogs  ActivityLog[]
   toolExecutions ToolExecution[]
   knowledgeFiles KnowledgeFile[]
+  mcpServers     McpServer[]
 
   @@map("users")
 }
@@ -92,6 +93,8 @@ model Agent {
   toolExecutions ToolExecution[]
   agentSteps     AgentStep[]
   activityLogs   ActivityLog[]
+  agentTools     AgentTool[]
+  mcpServers     McpServer[]
 
   @@index([userId])
   @@index([userId, deletedAt])
@@ -307,22 +310,92 @@ enum ToolCategory {
   DATA
 }
 
+enum ToolSource {
+  BUILTIN
+  MCP
+}
+
 model Tool {
   id          String       @id @default(cuid())
   name        String       @unique
   displayName String       @map("display_name")
   description String
   category    ToolCategory
+  icon        String       @default("wrench")
+  source      ToolSource   @default(BUILTIN)
   inputSchema Json         @map("input_schema")
+  permissions Json         @default("[]")
   isEnabled   Boolean      @default(true) @map("is_enabled")
+  mcpServerId String?      @map("mcp_server_id")
   createdAt   DateTime     @default(now()) @map("created_at")
   updatedAt   DateTime     @updatedAt @map("updated_at")
 
-  executions ToolExecution[]
+  mcpServer   McpServer?   @relation(fields: [mcpServerId], references: [id], onDelete: Cascade)
+  executions  ToolExecution[]
+  agentTools  AgentTool[]
 
   @@index([category])
   @@index([isEnabled])
+  @@index([source])
+  @@index([mcpServerId])
   @@map("tools")
+}
+
+model AgentTool {
+  id        String   @id @default(cuid())
+  agentId   String   @map("agent_id")
+  toolId    String   @map("tool_id")
+  isEnabled Boolean  @default(true) @map("is_enabled")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  tool  Tool  @relation(fields: [toolId], references: [id], onDelete: Cascade)
+
+  @@unique([agentId, toolId])
+  @@index([agentId])
+  @@index([toolId])
+  @@map("agent_tools")
+}
+
+enum McpTransport {
+  HTTP
+  SSE
+}
+
+enum McpServerStatus {
+  DISCONNECTED
+  CONNECTING
+  CONNECTED
+  ERROR
+}
+
+model McpServer {
+  id              String          @id @default(cuid())
+  agentId         String          @map("agent_id")
+  userId          String          @map("user_id")
+  name            String
+  description     String          @default("")
+  url             String
+  transport       McpTransport    @default(HTTP)
+  authToken       String?         @map("auth_token")
+  headers         Json?
+  status          McpServerStatus @default(DISCONNECTED)
+  isEnabled       Boolean         @default(true) @map("is_enabled")
+  discoveredTools Json?           @map("discovered_tools")
+  lastConnectedAt DateTime?       @map("last_connected_at")
+  lastError       String?         @map("last_error")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  agent Agent  @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tools Tool[]
+
+  @@index([agentId])
+  @@index([userId])
+  @@index([status])
+  @@map("mcp_servers")
 }
 
 enum ToolExecutionStatus {

@@ -2,11 +2,31 @@ import type { ChatMessage } from "./types";
 import type { RetrievalCitation } from "@/lib/knowledge/types";
 import type { MemoryContextItem } from "@/lib/memory/types";
 
+export type ToolStreamPhase =
+  | "selecting"
+  | "running"
+  | "processing"
+  | "generating";
+
 export type ChatStreamEvent =
   | { type: "user_message"; userMessage: ChatMessage }
   | { type: "stream_start"; prefix?: string }
   | { type: "memory_context"; memories: MemoryContextItem[]; count: number }
   | { type: "retrieval_context"; citations: RetrievalCitation[]; chunkCount: number }
+  | {
+      type: "tool_status";
+      phase: ToolStreamPhase;
+      toolName?: string;
+      message: string;
+    }
+  | {
+      type: "tool_result";
+      toolName: string;
+      input: unknown;
+      output: unknown;
+      durationMs: number;
+      success: boolean;
+    }
   | { type: "text"; delta: string }
   | { type: "done"; assistantMessage: ChatMessage }
   | { type: "aborted"; partial: string }

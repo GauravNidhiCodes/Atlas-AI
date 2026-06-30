@@ -1,4 +1,4 @@
-import { streamText } from "ai";
+import { streamText, stepCountIs } from "ai";
 import {
   buildAgentSystemPrompt,
   getChatModel,
@@ -12,6 +12,8 @@ import {
   appendCitationsFooter,
   retrievalService,
 } from "@/services/retrieval.service";
+import { toolExecutionService } from "@/services/tool-execution.service";
+import "@/lib/tools";
 
 interface StreamAssistantParams {
   agentId: string;
@@ -50,14 +52,17 @@ export async function streamAssistantResponse({
     signal,
     agent: context.agent,
     messages: context.messages,
-    onComplete: async (text, metrics, citations) => {
+    onComplete: async (text, metrics, citations, toolCalls) => {
       const saved = await conversationService.saveAssistantMessage(
         conversationId,
         userId,
         agentId,
         text,
         metrics,
-        citations ? { citations } : undefined
+        {
+          ...(citations ? { citations } : {}),
+          ...(toolCalls?.length ? { toolCalls } : {}),
+        }
       );
 
       if (saved && lastUser) {
@@ -156,12 +161,14 @@ interface RunTextStreamParams {
   onComplete: (
     text: string,
     metrics?: { tokenCount?: number; latencyMs?: number },
-    citations?: RetrievalCitation[]
+    citations?: RetrievalCitation[],
+    toolCalls?: Array<{ toolName: string; success: boolean; durationMs: number }>
   ) => Promise<{ id: string; content: string; createdAt: Date } | null>;
 }
 
 async function runTextStream({
   agentId,
+  conversationId,
   userId,
   send,
   signal,
@@ -182,6 +189,7 @@ async function runTextStream({
     : baseSystem;
 
   let citations: RetrievalCitation[] = [];
+  const toolCallLog: Array<{ toolName: string; success: boolean; durationMs: number }> = [];
 
   if (lastUser && !prefix) {
     const context = await retrievalService.buildChatContext(
@@ -211,6 +219,47 @@ async function runTextStream({
     }
   }
 
+  const aiTools = prefix
+    ? {}
+    : await toolExecutionService.buildAiToolSet(
+        agentId,
+        userId,
+        conversationId,
+        (event) => {
+          send({
+            type: "tool_status",
+            phase: event.phase,
+            toolName: event.toolName,
+            message: event.message,
+          });
+          if (event.toolName && event.output !== undefined) {
+            send({
+              type: "tool_result",
+              toolName: event.toolName,
+              input: event.input,
+              output: event.output,
+              durationMs: event.durationMs ?? 0,
+              success: event.success ?? true,
+            });
+            toolCallLog.push({
+              toolName: event.toolName,
+              success: event.success ?? true,
+              durationMs: event.durationMs ?? 0,
+            });
+          }
+        }
+      );
+
+  const hasTools = Object.keys(aiTools).length > 0;
+
+  if (hasTools && !prefix) {
+    send({
+      type: "tool_status",
+      phase: "selecting",
+      message: "Selecting tool...",
+    });
+  }
+
   const result = streamText({
     model: getChatModel(agent.model),
     system,
@@ -220,8 +269,19 @@ async function runTextStream({
         content: m.content,
       }))
     ),
+    tools: hasTools ? aiTools : undefined,
+    stopWhen: hasTools ? stepCountIs(5) : stepCountIs(1),
     temperature: agent.temperature,
     abortSignal: signal,
+    onStepFinish: async ({ toolCalls }) => {
+      if (toolCalls.length > 0 && !prefix) {
+        send({
+          type: "tool_status",
+          phase: "generating",
+          message: "Generating final response...",
+        });
+      }
+    },
     onFinish: async ({ text, usage }) => {
       if (signal.aborted) return;
       let fullText = prefix + text;
@@ -238,7 +298,8 @@ async function runTextStream({
           tokenCount: usage?.totalTokens,
           latencyMs: Date.now() - startedAt,
         },
-        citations.length > 0 ? citations : undefined
+        citations.length > 0 ? citations : undefined,
+        toolCallLog.length > 0 ? toolCallLog : undefined
       );
       if (!saved) return;
       send({
@@ -248,7 +309,10 @@ async function runTextStream({
           role: "ASSISTANT",
           content: saved.content,
           createdAt: saved.createdAt.toISOString(),
-          metadata: citations.length > 0 ? { citations } : null,
+          metadata: {
+            ...(citations.length > 0 ? { citations } : {}),
+            ...(toolCallLog.length > 0 ? { toolCalls: toolCallLog } : {}),
+          },
         },
       });
     },

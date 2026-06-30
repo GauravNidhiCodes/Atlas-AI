@@ -12,6 +12,7 @@ import { ChatScrollArea } from "@/components/chat/chat-scroll-area";
 import { ChatErrorBanner } from "@/components/chat/chat-error-banner";
 import { RetrievalContextBanner } from "@/components/messages/message-citations";
 import { MemoryContextBanner } from "@/components/memory/memory-manager";
+import { ToolStatusBanner } from "@/components/tools/tools-manager";
 import { useChat } from "@/hooks/use-chat";
 import { useChatKeyboard } from "@/hooks/use-chat-keyboard";
 import type { ChatAgent } from "@/lib/chat/types";
@@ -59,6 +60,7 @@ export function ChatInterface({
     hasRetry,
     retrievalContext,
     memoryContextCount,
+    toolStatus,
   } = useChat({ agent, initialConversationId });
 
   useChatKeyboard({
@@ -103,6 +105,10 @@ export function ChatInterface({
 
       <div className="flex min-w-0 flex-1 flex-col">
         <AgentTabs agentId={agent.id} />
+
+        {toolStatus && isGenerating && (
+          <ToolStatusBanner message={toolStatus.message} toolName={toolStatus.toolName} />
+        )}
 
         {memoryContextCount > 0 && isGenerating && (
           <MemoryContextBanner count={memoryContextCount} />

@@ -45,6 +45,10 @@ export function useChat({ agent, initialConversationId }: UseChatOptions) {
     chunkCount: number;
   } | null>(null);
   const [memoryContextCount, setMemoryContextCount] = useState(0);
+  const [toolStatus, setToolStatus] = useState<{
+    message: string;
+    toolName?: string;
+  } | null>(null);
 
   useEffect(() => {
     conversationIdRef.current = conversationId;
@@ -168,6 +172,7 @@ export function useChat({ agent, initialConversationId }: UseChatOptions) {
       setRetryAction(null);
       setRetrievalContext(null);
       setMemoryContextCount(0);
+      setToolStatus(null);
 
       if (options?.replaceMessageId) {
         setMessages((prev) =>
@@ -192,6 +197,12 @@ export function useChat({ agent, initialConversationId }: UseChatOptions) {
             },
             onMemoryContext: (_memories, count) => {
               setMemoryContextCount(count);
+            },
+            onToolStatus: (_phase, message, toolName) => {
+              setToolStatus({ message, toolName });
+            },
+            onToolResult: () => {
+              setToolStatus({ message: "Processing result..." });
             },
             onTextDelta: (_delta, fullText) => {
               setStreamingContent(streamPrefix + fullText);
@@ -573,5 +584,6 @@ export function useChat({ agent, initialConversationId }: UseChatOptions) {
     hasRetry: Boolean(retryAction),
     retrievalContext,
     memoryContextCount,
+    toolStatus,
   };
 }
