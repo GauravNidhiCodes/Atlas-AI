@@ -1,19 +1,18 @@
 import { z } from "zod";
+import { MEMORY_CATEGORIES } from "@/lib/memory/constants";
 
 export const createMemorySchema = z.object({
   content: z.string().min(1).max(10000),
-  type: z.enum(["CONVERSATION", "LONG_TERM", "PINNED", "KNOWLEDGE"]).default("LONG_TERM"),
+  category: z.enum(MEMORY_CATEGORIES).default("MISC"),
   source: z.enum(["MANUAL", "CONVERSATION", "TOOL", "SYSTEM"]).default("MANUAL"),
   conversationId: z.string().optional(),
-  tags: z.array(z.string()).optional(),
   importance: z.number().min(0).max(1).optional(),
   isPinned: z.boolean().optional(),
 });
 
 export const updateMemorySchema = z.object({
   content: z.string().min(1).max(10000).optional(),
-  type: z.enum(["CONVERSATION", "LONG_TERM", "PINNED", "KNOWLEDGE"]).optional(),
-  tags: z.array(z.string()).optional(),
+  category: z.enum(MEMORY_CATEGORIES).optional(),
   importance: z.number().min(0).max(1).optional(),
   isPinned: z.boolean().optional(),
 });
@@ -22,7 +21,7 @@ export const listMemoriesSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   search: z.string().optional(),
-  type: z.enum(["CONVERSATION", "LONG_TERM", "PINNED", "KNOWLEDGE"]).optional(),
+  category: z.enum(MEMORY_CATEGORIES).optional(),
   pinned: z.coerce.boolean().optional(),
 });
 

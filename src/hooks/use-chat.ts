@@ -44,6 +44,7 @@ export function useChat({ agent, initialConversationId }: UseChatOptions) {
     citations: RetrievalCitation[];
     chunkCount: number;
   } | null>(null);
+  const [memoryContextCount, setMemoryContextCount] = useState(0);
 
   useEffect(() => {
     conversationIdRef.current = conversationId;
@@ -166,6 +167,7 @@ export function useChat({ agent, initialConversationId }: UseChatOptions) {
       setError(null);
       setRetryAction(null);
       setRetrievalContext(null);
+      setMemoryContextCount(0);
 
       if (options?.replaceMessageId) {
         setMessages((prev) =>
@@ -187,6 +189,9 @@ export function useChat({ agent, initialConversationId }: UseChatOptions) {
             },
             onRetrievalContext: (citations, chunkCount) => {
               setRetrievalContext({ citations, chunkCount });
+            },
+            onMemoryContext: (_memories, count) => {
+              setMemoryContextCount(count);
             },
             onTextDelta: (_delta, fullText) => {
               setStreamingContent(streamPrefix + fullText);
@@ -567,5 +572,6 @@ export function useChat({ agent, initialConversationId }: UseChatOptions) {
     dismissError,
     hasRetry: Boolean(retryAction),
     retrievalContext,
+    memoryContextCount,
   };
 }

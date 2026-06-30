@@ -5,7 +5,6 @@ import { parseBody, parseQuery } from "@/lib/api/validation";
 import { apiSuccess, handleApiError } from "@/lib/api/response";
 import {
   createMemorySchema,
-  updateMemorySchema,
   listMemoriesSchema,
 } from "@/validators/memory.validator";
 

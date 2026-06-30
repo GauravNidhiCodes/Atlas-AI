@@ -7,9 +7,9 @@ import { toModelMessages } from "@/lib/chat/message-mapper";
 import type { ChatStreamEvent } from "@/lib/chat/stream-events";
 import type { RetrievalCitation } from "@/lib/knowledge/types";
 import { conversationService } from "@/services/conversation.service";
+import { memoryExtractionService } from "@/services/memory-extraction.service";
 import {
   appendCitationsFooter,
-  buildRagSystemPrompt,
   retrievalService,
 } from "@/services/retrieval.service";
 
@@ -38,6 +38,10 @@ export async function streamAssistantResponse({
     userId
   );
 
+  const lastUser = [...context.messages]
+    .reverse()
+    .find((m) => m.role === "USER");
+
   await runTextStream({
     agentId,
     conversationId,
@@ -46,15 +50,29 @@ export async function streamAssistantResponse({
     signal,
     agent: context.agent,
     messages: context.messages,
-    onComplete: (text, metrics, citations) =>
-      conversationService.saveAssistantMessage(
+    onComplete: async (text, metrics, citations) => {
+      const saved = await conversationService.saveAssistantMessage(
         conversationId,
         userId,
         agentId,
         text,
         metrics,
         citations ? { citations } : undefined
-      ),
+      );
+
+      if (saved && lastUser) {
+        void memoryExtractionService.processTurn({
+          agentId,
+          userId,
+          conversationId,
+          userMessage: lastUser.content,
+          assistantMessage: text,
+          agentModel: context.agent.model,
+        });
+      }
+
+      return saved;
+    },
   });
 }
 
@@ -144,6 +162,7 @@ interface RunTextStreamParams {
 
 async function runTextStream({
   agentId,
+  userId,
   send,
   signal,
   agent,
@@ -156,28 +175,40 @@ async function runTextStream({
   let finished = false;
 
   const lastUser = [...messages].reverse().find((m) => m.role === "USER");
-  const retrieval = lastUser
-    ? await retrievalService.hybridRetrieve(agentId, lastUser.content)
-    : null;
-
-  let citations: RetrievalCitation[] = [];
-
-  if (retrieval && !prefix) {
-    citations = retrieval.citations;
-    send({
-      type: "retrieval_context",
-      citations,
-      chunkCount: retrieval.chunks.length,
-    });
-  }
-
   const baseSystem = buildAgentSystemPrompt(agent);
+
   let system = prefix
     ? `${baseSystem}\n\nContinue your previous response exactly from where it stopped. Do not repeat what was already written:\n"""${prefix}"""`
     : baseSystem;
 
-  if (retrieval && !prefix) {
-    system = buildRagSystemPrompt(baseSystem, retrieval.contextBlock);
+  let citations: RetrievalCitation[] = [];
+
+  if (lastUser && !prefix) {
+    const context = await retrievalService.buildChatContext(
+      agentId,
+      userId,
+      lastUser.content,
+      baseSystem
+    );
+
+    system = context.systemPrompt;
+    citations = context.knowledge?.citations ?? [];
+
+    if (context.memory) {
+      send({
+        type: "memory_context",
+        memories: context.memory.memories,
+        count: context.memory.memories.length,
+      });
+    }
+
+    if (context.knowledge) {
+      send({
+        type: "retrieval_context",
+        citations,
+        chunkCount: context.knowledge.chunks.length,
+      });
+    }
   }
 
   const result = streamText({

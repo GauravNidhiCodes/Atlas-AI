@@ -65,6 +65,29 @@ const MEMORY_CONTENT = [
   "Soft delete agents instead of hard delete",
 ];
 
+const MEMORY_CATEGORIES = [
+  "PREFERENCE",
+  "TECHNICAL",
+  "PERSONAL",
+  "TECHNICAL",
+  "PREFERENCE",
+  "PROJECT",
+  "TECHNICAL",
+  "TECHNICAL",
+  "PREFERENCE",
+  "TECHNICAL",
+  "TECHNICAL",
+  "TECHNICAL",
+  "TECHNICAL",
+  "TECHNICAL",
+  "TECHNICAL",
+  "TECHNICAL",
+  "TECHNICAL",
+  "TECHNICAL",
+  "TECHNICAL",
+  "TECHNICAL",
+] as const;
+
 const USER_MESSAGES = [
   "What are the key considerations for designing a memory system?",
   "Can you review this API route structure?",
@@ -173,12 +196,11 @@ async function main() {
         agentId: agent.id,
         userId: user.id,
         conversationId: i % 3 === 0 ? conv.id : undefined,
-        type: i % 5 === 0 ? "PINNED" : i % 3 === 0 ? "CONVERSATION" : "LONG_TERM",
+        category: MEMORY_CATEGORIES[i],
         source: i % 3 === 0 ? "CONVERSATION" : "MANUAL",
         content: MEMORY_CONTENT[i],
         importance: 0.3 + (i % 7) * 0.1,
         isPinned: i % 5 === 0,
-        tags: JSON.stringify(i % 2 === 0 ? ["preferences"] : ["technical"]),
       },
     });
   }

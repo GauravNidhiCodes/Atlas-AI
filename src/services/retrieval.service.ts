@@ -1,8 +1,17 @@
 import { knowledgeChunkRepository } from "@/repositories/knowledge-chunk.repository";
 import { generateEmbedding } from "@/lib/knowledge/embeddings";
 import { buildContextBlock } from "@/lib/knowledge/chunker";
+import { buildChatSystemPrompt } from "@/lib/memory/context";
+import type { MemoryRetrievalResult } from "@/lib/memory/types";
 import type { RetrievalResult } from "@/lib/knowledge/types";
 import { RETRIEVAL_TOP_K } from "@/lib/knowledge/constants";
+import { memoryRetrievalService } from "@/services/memory-retrieval.service";
+
+export interface ChatContextResult {
+  memory: MemoryRetrievalResult | null;
+  knowledge: RetrievalResult | null;
+  systemPrompt: string;
+}
 
 export const retrievalService = {
   async hybridRetrieve(
@@ -47,17 +56,30 @@ export const retrievalService = {
       contextBlock: buildContextBlock(chunks),
     };
   },
+
+  async buildChatContext(
+    agentId: string,
+    userId: string,
+    query: string,
+    baseSystem: string
+  ): Promise<ChatContextResult> {
+    const [memory, knowledge] = await Promise.all([
+      memoryRetrievalService.retrieve(agentId, userId, query),
+      this.hybridRetrieve(agentId, query),
+    ]);
+
+    const systemPrompt = buildChatSystemPrompt(
+      baseSystem,
+      memory?.contextBlock ?? null,
+      knowledge?.contextBlock ?? null
+    );
+
+    return { memory, knowledge, systemPrompt };
+  },
 };
 
 export function buildRagSystemPrompt(baseSystem: string, contextBlock: string): string {
-  return `${baseSystem}
-
-## Knowledge Base Context
-Use the following retrieved excerpts to answer the user's question. Cite sources inline using [1], [2], etc. matching the source numbers below. If the context doesn't contain relevant information, say so clearly rather than inventing facts.
-
-${contextBlock}
-
-Always include source citations like [1] when using retrieved information.`;
+  return buildChatSystemPrompt(baseSystem, null, contextBlock);
 }
 
 export function appendCitationsFooter(

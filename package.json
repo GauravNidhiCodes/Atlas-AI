@@ -11,7 +11,8 @@
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
     "db:seed": "npx tsx prisma/seed.ts",
-    "db:setup": "prisma db push && npx tsx scripts/ensure-pgvector.ts && npm run db:seed",
+    "db:setup": "npx tsx scripts/ensure-pgvector.ts && prisma db push && npm run db:seed && npx tsx scripts/reindex-memories.ts",
+    "db:reindex-memories": "npx tsx scripts/reindex-memories.ts",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate"
   },

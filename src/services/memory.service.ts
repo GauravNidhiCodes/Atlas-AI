@@ -1,6 +1,10 @@
 import { NotFoundError } from "@/lib/errors";
 import { logActivity, ActivityActions } from "@/lib/logging/activity";
 import { getPaginationMeta } from "@/lib/api/validation";
+import { generateEmbedding } from "@/lib/knowledge/embeddings";
+import { MEMORY_CATEGORIES } from "@/lib/memory/constants";
+import type { MemoryCategory } from "@/lib/memory/constants";
+import type { MemoryStats } from "@/lib/memory/types";
 import { agentRepository } from "@/repositories/agent.repository";
 import { memoryRepository } from "@/repositories/memory.repository";
 import type {
@@ -8,6 +12,7 @@ import type {
   UpdateMemoryInput,
   ListMemoriesInput,
 } from "@/validators/memory.validator";
+import { nanoid } from "nanoid";
 
 async function requireAgent(agentId: string, userId: string) {
   const agent = await agentRepository.findById(agentId, userId);
@@ -15,27 +20,35 @@ async function requireAgent(agentId: string, userId: string) {
   return agent;
 }
 
-function serializeTags(tags?: string[]): string {
-  return JSON.stringify(tags ?? []);
-}
+function buildStats(
+  total: number,
+  pinned: number,
+  categories: Array<{ category: MemoryCategory; _count: { category: number } }>
+): MemoryStats {
+  const byCategory = Object.fromEntries(
+    MEMORY_CATEGORIES.map((c) => [c, 0])
+  ) as Record<MemoryCategory, number>;
 
-function deserializeMemory<T extends { tags: string }>(memory: T) {
-  return {
-    ...memory,
-    tags: JSON.parse(memory.tags) as string[],
-  };
+  for (const row of categories) {
+    byCategory[row.category] = row._count.category;
+  }
+
+  return { total, pinned, byCategory };
 }
 
 export const memoryService = {
   async list(agentId: string, userId: string, input: ListMemoriesInput) {
     await requireAgent(agentId, userId);
     const [memories, total] = await memoryRepository.list(agentId, userId, input);
-    const [totalCount, pinned, longTerm, knowledge] =
+    const { total: totalCount, pinned, categories } =
       await memoryRepository.getStats(agentId, userId);
 
     return {
-      memories: memories.map(deserializeMemory),
-      stats: { total: totalCount, pinned, longTerm, knowledge },
+      memories,
+      stats: buildStats(totalCount, pinned, categories as Array<{
+        category: MemoryCategory;
+        _count: { category: number };
+      }>),
       pagination: getPaginationMeta(total, input.page, input.limit),
     };
   },
@@ -43,18 +56,20 @@ export const memoryService = {
   async create(agentId: string, userId: string, input: CreateMemoryInput) {
     await requireAgent(agentId, userId);
 
-    const memory = await memoryRepository.create({
-      content: input.content,
-      type: input.type,
+    const id = nanoid();
+    const embedding = await generateEmbedding(input.content);
+
+    await memoryRepository.insertWithEmbedding({
+      id,
+      agentId,
+      userId,
+      conversationId: input.conversationId,
+      category: input.category,
       source: input.source,
+      content: input.content,
       importance: input.importance ?? 0.5,
       isPinned: input.isPinned ?? false,
-      tags: serializeTags(input.tags),
-      agent: { connect: { id: agentId } },
-      user: { connect: { id: userId } },
-      ...(input.conversationId
-        ? { conversation: { connect: { id: input.conversationId } } }
-        : {}),
+      embedding,
     });
 
     await logActivity({
@@ -62,10 +77,12 @@ export const memoryService = {
       agentId,
       action: ActivityActions.MEMORY_STORED,
       resource: "memory",
-      resourceId: memory.id,
+      resourceId: id,
     });
 
-    return deserializeMemory(memory);
+    const memory = await memoryRepository.findById(id, agentId, userId);
+    if (!memory) throw new NotFoundError("Memory");
+    return memory;
   },
 
   async update(
@@ -78,13 +95,30 @@ export const memoryService = {
     const existing = await memoryRepository.findById(memoryId, agentId, userId);
     if (!existing) throw new NotFoundError("Memory");
 
-    await memoryRepository.update(memoryId, agentId, userId, {
-      ...(input.content !== undefined ? { content: input.content } : {}),
-      ...(input.type !== undefined ? { type: input.type } : {}),
-      ...(input.importance !== undefined ? { importance: input.importance } : {}),
-      ...(input.isPinned !== undefined ? { isPinned: input.isPinned } : {}),
-      ...(input.tags !== undefined ? { tags: serializeTags(input.tags) } : {}),
-    });
+    const contentChanged =
+      input.content !== undefined && input.content !== existing.content;
+
+    if (contentChanged) {
+      const embedding = await generateEmbedding(input.content!);
+      await memoryRepository.updateEmbedding(
+        memoryId,
+        agentId,
+        userId,
+        input.content!,
+        embedding,
+        {
+          ...(input.category !== undefined ? { category: input.category } : {}),
+          ...(input.importance !== undefined ? { importance: input.importance } : {}),
+          ...(input.isPinned !== undefined ? { isPinned: input.isPinned } : {}),
+        }
+      );
+    } else {
+      await memoryRepository.update(memoryId, agentId, userId, {
+        ...(input.category !== undefined ? { category: input.category } : {}),
+        ...(input.importance !== undefined ? { importance: input.importance } : {}),
+        ...(input.isPinned !== undefined ? { isPinned: input.isPinned } : {}),
+      });
+    }
 
     const action = input.isPinned
       ? ActivityActions.MEMORY_PINNED
@@ -99,7 +133,7 @@ export const memoryService = {
     });
 
     const updated = await memoryRepository.findById(memoryId, agentId, userId);
-    return updated ? deserializeMemory(updated) : null;
+    return updated;
   },
 
   async delete(agentId: string, userId: string, memoryId: string) {
@@ -114,5 +148,23 @@ export const memoryService = {
       resource: "memory",
       resourceId: memoryId,
     });
+  },
+
+  async reindex(agentId: string, userId: string) {
+    await requireAgent(agentId, userId);
+    const rows = await memoryRepository.findWithoutEmbedding(agentId, userId);
+
+    for (const row of rows) {
+      const embedding = await generateEmbedding(row.content);
+      await memoryRepository.updateEmbedding(
+        row.id,
+        agentId,
+        userId,
+        row.content,
+        embedding
+      );
+    }
+
+    return { reindexed: rows.length };
   },
 };

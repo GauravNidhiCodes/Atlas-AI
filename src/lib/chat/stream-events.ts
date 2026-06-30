@@ -1,9 +1,11 @@
 import type { ChatMessage } from "./types";
 import type { RetrievalCitation } from "@/lib/knowledge/types";
+import type { MemoryContextItem } from "@/lib/memory/types";
 
 export type ChatStreamEvent =
   | { type: "user_message"; userMessage: ChatMessage }
   | { type: "stream_start"; prefix?: string }
+  | { type: "memory_context"; memories: MemoryContextItem[]; count: number }
   | { type: "retrieval_context"; citations: RetrievalCitation[]; chunkCount: number }
   | { type: "text"; delta: string }
   | { type: "done"; assistantMessage: ChatMessage }

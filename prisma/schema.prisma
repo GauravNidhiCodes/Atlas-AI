@@ -153,11 +153,13 @@ model Message {
 
 // ─── Memory ──────────────────────────────────────────────────────────────────
 
-enum MemoryType {
-  CONVERSATION
-  LONG_TERM
-  PINNED
-  KNOWLEDGE
+enum MemoryCategory {
+  PREFERENCE
+  PERSONAL
+  PROJECT
+  TECHNICAL
+  GOAL
+  MISC
 }
 
 enum MemorySource {
@@ -168,21 +170,21 @@ enum MemorySource {
 }
 
 model Memory {
-  id             String       @id @default(cuid())
-  agentId        String       @map("agent_id")
-  userId         String       @map("user_id")
-  conversationId String?      @map("conversation_id")
-  type           MemoryType
-  source         MemorySource @default(MANUAL)
+  id             String         @id @default(cuid())
+  agentId        String         @map("agent_id")
+  userId         String         @map("user_id")
+  conversationId String?        @map("conversation_id")
+  category       MemoryCategory @default(MISC)
+  source         MemorySource   @default(MANUAL)
   content        String
-  summary        String?
-  tags           String       @default("[]")
-  importance     Float        @default(0.5)
-  isPinned       Boolean      @default(false) @map("is_pinned")
+  importance     Float          @default(0.5)
+  isPinned       Boolean        @default(false) @map("is_pinned")
+  accessCount    Int            @default(0) @map("access_count")
   metadata       Json?
-  embedding      Json?        // future vector storage placeholder
-  createdAt      DateTime     @default(now()) @map("created_at")
-  updatedAt      DateTime     @updatedAt @map("updated_at")
+  embedding      Unsupported("vector(1536)")?
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+  lastAccessedAt DateTime?      @map("last_accessed_at")
 
   agent        Agent         @relation(fields: [agentId], references: [id], onDelete: Cascade)
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -191,10 +193,12 @@ model Memory {
   @@index([agentId])
   @@index([userId])
   @@index([conversationId])
-  @@index([type])
+  @@index([category])
   @@index([isPinned])
   @@index([importance])
-  @@index([agentId, isPinned])
+  @@index([lastAccessedAt])
+  @@index([agentId, userId])
+  @@index([agentId, userId, isPinned])
   @@map("memories")
 }
 
