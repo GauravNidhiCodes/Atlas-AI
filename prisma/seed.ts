@@ -135,35 +135,19 @@ async function main() {
   let messageCount = 0;
   for (let i = 0; i < conversations.length; i++) {
     const conv = conversations[i];
-    const agent = agents.find((a) => a.id === conv.agentId)!;
 
-    await prisma.message.create({
-      data: {
-        conversationId: conv.id,
-        role: "USER",
-        content: USER_MESSAGES[i],
+    const pairs = [
+      { user: USER_MESSAGES[i], assistant: ASSISTANT_MESSAGES[i] },
+      {
+        user: "Can you elaborate on the implementation details?",
+        assistant:
+          "Start with the repository layer for data access, then services for business logic. Keep routes as thin adapters.",
       },
-    });
-    messageCount++;
+    ];
 
-    await prisma.message.create({
-      data: {
-        conversationId: conv.id,
-        role: "ASSISTANT",
-        content: ASSISTANT_MESSAGES[i],
-        tokenCount: 120 + i * 10,
-        latencyMs: 800 + i * 50,
-      },
-    });
-    messageCount++;
-
-    if (i % 2 === 0) {
+    for (const pair of pairs) {
       await prisma.message.create({
-        data: {
-          conversationId: conv.id,
-          role: "USER",
-          content: "Can you elaborate on the implementation details?",
-        },
+        data: { conversationId: conv.id, role: "USER", content: pair.user },
       });
       messageCount++;
 
@@ -171,9 +155,9 @@ async function main() {
         data: {
           conversationId: conv.id,
           role: "ASSISTANT",
-          content: "Start with the repository layer for data access, then services for business logic. Keep routes as thin adapters.",
-          tokenCount: 95,
-          latencyMs: 650,
+          content: pair.assistant,
+          tokenCount: 100 + messageCount * 5,
+          latencyMs: 700 + messageCount * 20,
         },
       });
       messageCount++;

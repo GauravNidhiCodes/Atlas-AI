@@ -5,9 +5,11 @@ export {
   createAgentSchema,
   updateAgentSchema,
   listAgentsSchema,
+  createAgentSchema as agentSchema,
 } from "./agent.validator";
 export type {
   CreateAgentInput,
+  CreateAgentInput as AgentInput,
   UpdateAgentInput,
   ListAgentsInput,
 } from "./agent.validator";
@@ -27,15 +29,10 @@ export {
   createMemorySchema,
   updateMemorySchema,
   listMemoriesSchema,
+  createMemorySchema as memorySchema,
 } from "./memory.validator";
 export type {
   CreateMemoryInput,
   UpdateMemoryInput,
   ListMemoriesInput,
 } from "./memory.validator";
-
-// Backward compatibility aliases
-export { createAgentSchema as agentSchema } from "./agent.validator";
-export { chatMessageSchema } from "./conversation.validator";
-export { createMemorySchema as memorySchema } from "./memory.validator";
-export { loginSchema, registerSchema } from "./auth.validator";

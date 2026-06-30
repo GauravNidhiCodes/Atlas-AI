@@ -13,6 +13,12 @@ export const messageRepository = {
     return prisma.message.create({ data });
   },
 
+  findById(id: string, conversationId: string) {
+    return prisma.message.findFirst({
+      where: { id, conversationId },
+    });
+  },
+
   listByConversation(conversationId: string, limit = 50) {
     return prisma.message.findMany({
       where: { conversationId },
@@ -29,6 +35,39 @@ export const messageRepository = {
       },
       orderBy: { createdAt: "desc" },
       take: limit,
+    });
+  },
+
+  findLastByRole(conversationId: string, role: MessageRole) {
+    return prisma.message.findFirst({
+      where: { conversationId, role },
+      orderBy: { createdAt: "desc" },
+    });
+  },
+
+  update(
+    id: string,
+    data: {
+      content?: string;
+      metadata?: Prisma.InputJsonValue;
+    }
+  ) {
+    return prisma.message.update({
+      where: { id },
+      data,
+    });
+  },
+
+  deleteById(id: string) {
+    return prisma.message.delete({ where: { id } });
+  },
+
+  deleteAfter(conversationId: string, afterCreatedAt: Date) {
+    return prisma.message.deleteMany({
+      where: {
+        conversationId,
+        createdAt: { gt: afterCreatedAt },
+      },
     });
   },
 };

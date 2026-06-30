@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { agentSchema, type AgentInput } from "@/lib/validations";
+import { agentSchema, type CreateAgentInput } from "@/lib/validations";
 import { AGENT_COLORS, AGENT_ICONS, AI_MODELS } from "@/lib/constants";
 import { Header } from "@/components/layout/header";
 import { Button } from "@/components/ui/button";
@@ -27,7 +27,7 @@ export default function NewAgentPage() {
     watch,
     setValue,
     formState: { errors },
-  } = useForm<AgentInput>({
+  } = useForm<CreateAgentInput>({
     resolver: zodResolver(agentSchema),
     defaultValues: {
       name: "",
@@ -44,7 +44,7 @@ export default function NewAgentPage() {
 
   const selectedColor = watch("color");
 
-  const onSubmit = async (data: AgentInput) => {
+  const onSubmit = async (data: CreateAgentInput) => {
     setLoading(true);
     setError("");
     try {

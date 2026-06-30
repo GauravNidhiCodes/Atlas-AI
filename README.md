@@ -46,32 +46,48 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000), create an account, and build your first agent.
 
-## Architecture
+## Architecture (Phase 2)
 
 ```
 src/
-├── app/                    # Next.js App Router
-│   ├── (auth)/             # Login, register
-│   ├── (dashboard)/        # Authenticated shell
-│   └── api/                # REST + SSE endpoints
-├── components/
-│   ├── ui/                 # Design system primitives
-│   ├── layout/             # Sidebar, header, tabs
-│   ├── chat/               # Messages, reasoning, input
-│   ├── memory/             # Memory visualization
-│   ├── agents/             # Agent cards, forms
-│   ├── analytics/          # Dashboard charts
-│   └── playground/         # Test harness UI
+├── app/api/                # Thin route handlers (validate → service → respond)
+├── repositories/           # Data access layer (Prisma queries)
+├── services/               # Business logic
+├── validators/             # Zod schemas for all inputs
+├── components/             # UI (unchanged from Phase 1)
 └── lib/
-    ├── ai/
-    │   ├── providers/      # OpenAI (+ abstraction for others)
-    │   ├── tools/          # Pluggable tool registry
-    │   └── agent-loop/     # Think → Plan → Execute → Respond
-    ├── auth/               # Session management
-    ├── db/                 # Prisma client + queries
-    ├── stores/             # Zustand stores
-    └── validations/        # Zod schemas
+    ├── api/                # Response envelope, parseBody, rate limiting
+    ├── errors/             # AppError, ValidationError, etc.
+    ├── logging/            # Structured logs + activity audit trail
+    ├── ai/                 # Provider abstraction, tools, agent loop
+    ├── auth/               # Sessions + cookies
+    └── db/                 # Prisma client
 ```
+
+### API response envelope
+
+All endpoints return:
+
+```json
+{ "success": true, "data": { ... } }
+{ "success": false, "error": { "code": "...", "message": "..." } }
+```
+
+### Database models
+
+User, Session, APIKey, Agent, Conversation, Message, Memory, KnowledgeFile, Tool, ToolExecution, AgentStep, ActivityLog
+
+Agents support soft delete (`deletedAt`), archive (`archivedAt`), duplicate, search, filter, and pagination.
+
+### Seed data
+
+`npm run db:seed` creates:
+
+- 1 demo user (`admin@atlas.dev` / `Atlas@123`)
+- 3 agents, 10 conversations, 40 messages, 20 memories
+- 15 activity logs, 8 registered tools
+
+## Architecture (Phase 1)
 
 ### Tool Registry
 

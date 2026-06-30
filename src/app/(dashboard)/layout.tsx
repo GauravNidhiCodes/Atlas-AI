@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth/session";
-import { prisma } from "@/lib/db/prisma";
+import { agentRepository } from "@/repositories/agent.repository";
 import { Sidebar } from "@/components/layout/sidebar";
 
 export default async function DashboardLayout({
@@ -13,12 +13,7 @@ export default async function DashboardLayout({
     redirect("/login");
   }
 
-  const agents = await prisma.agent.findMany({
-    where: { userId: user.id, deletedAt: null },
-    select: { id: true, name: true, color: true, icon: true },
-    orderBy: { updatedAt: "desc" },
-    take: 10,
-  });
+  const agents = await agentRepository.listSidebar(user.id);
 
   return (
     <div className="flex h-screen overflow-hidden">

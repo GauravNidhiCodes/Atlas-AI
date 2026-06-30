@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -25,6 +25,7 @@ model User {
   apiKeys       APIKey[]
   activityLogs  ActivityLog[]
   toolExecutions ToolExecution[]
+  knowledgeFiles KnowledgeFile[]
 
   @@map("users")
 }
@@ -35,7 +36,7 @@ model Session {
   userId    String   @map("user_id")
   expiresAt DateTime @map("expires_at")
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -86,7 +87,8 @@ model Agent {
   user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   conversations  Conversation[]
   memories       Memory[]
-  knowledgeFiles KnowledgeFile[]
+  knowledgeFiles  KnowledgeFile[]
+  knowledgeChunks KnowledgeChunk[]
   toolExecutions ToolExecution[]
   agentSteps     AgentStep[]
   activityLogs   ActivityLog[]
@@ -101,12 +103,13 @@ model Agent {
 // ─── Conversations & Messages ────────────────────────────────────────────────
 
 model Conversation {
-  id        String   @id @default(cuid())
-  agentId   String   @map("agent_id")
-  userId    String   @map("user_id")
-  title     String   @default("New conversation")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id        String    @id @default(cuid())
+  agentId   String    @map("agent_id")
+  userId    String    @map("user_id")
+  title     String    @default("New conversation")
+  pinnedAt  DateTime? @map("pinned_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
 
   agent        Agent          @relation(fields: [agentId], references: [id], onDelete: Cascade)
   user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -119,6 +122,7 @@ model Conversation {
   @@index([userId])
   @@index([agentId, userId])
   @@index([updatedAt])
+  @@index([pinnedAt])
   @@map("conversations")
 }
 
@@ -195,20 +199,60 @@ model Memory {
 }
 
 model KnowledgeFile {
-  id        String   @id @default(cuid())
-  agentId   String   @map("agent_id")
-  name      String
-  mimeType  String   @map("mime_type")
-  sizeBytes Int      @map("size_bytes")
-  status    String   @default("pending")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id           String                  @id @default(cuid())
+  agentId      String                  @map("agent_id")
+  userId       String                  @map("user_id")
+  name         String
+  originalName String                  @map("original_name")
+  mimeType     String                  @map("mime_type")
+  sizeBytes    Int                     @map("size_bytes")
+  filePath     String                  @map("file_path")
+  status       KnowledgeDocumentStatus @default(PENDING)
+  progress     Int                     @default(0)
+  chunkCount   Int                     @default(0) @map("chunk_count")
+  errorMessage String?                 @map("error_message")
+  metadata     Json?
+  indexedAt    DateTime?               @map("indexed_at")
+  createdAt    DateTime                @default(now()) @map("created_at")
+  updatedAt    DateTime                @updatedAt @map("updated_at")
 
-  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agent  Agent            @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chunks KnowledgeChunk[]
 
   @@index([agentId])
+  @@index([userId])
   @@index([status])
+  @@index([agentId, status])
   @@map("knowledge_files")
+}
+
+enum KnowledgeDocumentStatus {
+  PENDING
+  PROCESSING
+  INDEXED
+  FAILED
+}
+
+model KnowledgeChunk {
+  id         String                       @id @default(cuid())
+  agentId    String                       @map("agent_id")
+  documentId String                       @map("document_id")
+  chunkIndex Int                          @map("chunk_index")
+  content    String
+  tokenCount Int?                         @map("token_count")
+  metadata   Json?
+  embedding  Unsupported("vector(1536)")?
+  createdAt  DateTime                     @default(now()) @map("created_at")
+  updatedAt  DateTime                     @updatedAt @map("updated_at")
+
+  agent    Agent         @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  document KnowledgeFile @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId])
+  @@index([documentId])
+  @@index([agentId, documentId])
+  @@map("knowledge_chunks")
 }
 
 // ─── Agent Loop ──────────────────────────────────────────────────────────────

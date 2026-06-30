@@ -17,6 +17,9 @@ export const ActivityActions = {
   MEMORY_UPDATED: "memory.updated",
   MEMORY_DELETED: "memory.deleted",
   MEMORY_PINNED: "memory.pinned",
+  KNOWLEDGE_UPLOADED: "knowledge.uploaded",
+  KNOWLEDGE_DELETED: "knowledge.deleted",
+  KNOWLEDGE_INDEXED: "knowledge.indexed",
   TOOL_EXECUTED: "tool.executed",
   SETTINGS_UPDATED: "settings.updated",
 } as const;

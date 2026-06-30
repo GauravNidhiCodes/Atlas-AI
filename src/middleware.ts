@@ -20,9 +20,9 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  if (sessionToken && isPublicPath) {
-    return NextResponse.redirect(new URL("/", request.url));
-  }
+  // Do not redirect away from /login based on cookie presence alone.
+  // Stale or invalid cookies are cleared by the auth API; the dashboard
+  // layout validates the session against the database.
 
   return NextResponse.next();
 }

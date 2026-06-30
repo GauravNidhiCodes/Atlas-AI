@@ -26,7 +26,7 @@ export const toolService = {
         displayName: tool.name.replace(/_/g, " "),
         description: tool.description,
         category: CATEGORY_MAP[tool.category] ?? "UTILITY",
-        inputSchema: tool.inputSchema,
+        inputSchema: tool.inputSchema as Prisma.InputJsonValue,
       });
     }
   },

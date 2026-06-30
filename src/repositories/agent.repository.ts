@@ -85,4 +85,13 @@ export const agentRepository = {
       data: { archivedAt: null, isActive: true },
     });
   },
+
+  listSidebar(userId: string, limit = 10) {
+    return prisma.agent.findMany({
+      where: { userId, deletedAt: null },
+      select: { id: true, name: true, color: true, icon: true },
+      orderBy: { updatedAt: "desc" },
+      take: limit,
+    });
+  },
 };
