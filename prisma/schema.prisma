@@ -1,0 +1,340 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Auth ────────────────────────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String   @map("password_hash")
+  avatarUrl    String?  @map("avatar_url")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  agents        Agent[]
+  sessions      Session[]
+  conversations Conversation[]
+  memories      Memory[]
+  apiKeys       APIKey[]
+  activityLogs  ActivityLog[]
+  toolExecutions ToolExecution[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String   @map("user_id")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model APIKey {
+  id         String    @id @default(cuid())
+  userId     String    @map("user_id")
+  name       String
+  keyHash    String    @map("key_hash")
+  keyPrefix  String    @map("key_prefix")
+  lastUsedAt DateTime? @map("last_used_at")
+  expiresAt  DateTime? @map("expires_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([keyPrefix])
+  @@map("api_keys")
+}
+
+// ─── Agents ──────────────────────────────────────────────────────────────────
+
+model Agent {
+  id           String    @id @default(cuid())
+  userId       String    @map("user_id")
+  name         String
+  description  String    @default("")
+  goal         String    @default("")
+  systemPrompt String    @default("") @map("system_prompt")
+  personality  String    @default("")
+  temperature  Float     @default(0.7)
+  model        String    @default("gpt-4o")
+  color        String    @default("#6366f1")
+  icon         String    @default("bot")
+  isActive     Boolean   @default(true) @map("is_active")
+  archivedAt   DateTime? @map("archived_at")
+  deletedAt    DateTime? @map("deleted_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversations  Conversation[]
+  memories       Memory[]
+  knowledgeFiles KnowledgeFile[]
+  toolExecutions ToolExecution[]
+  agentSteps     AgentStep[]
+  activityLogs   ActivityLog[]
+
+  @@index([userId])
+  @@index([userId, deletedAt])
+  @@index([userId, archivedAt])
+  @@index([name])
+  @@map("agents")
+}
+
+// ─── Conversations & Messages ────────────────────────────────────────────────
+
+model Conversation {
+  id        String   @id @default(cuid())
+  agentId   String   @map("agent_id")
+  userId    String   @map("user_id")
+  title     String   @default("New conversation")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  agent        Agent          @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages     Message[]
+  agentSteps   AgentStep[]
+  memories     Memory[]
+  toolExecutions ToolExecution[]
+
+  @@index([agentId])
+  @@index([userId])
+  @@index([agentId, userId])
+  @@index([updatedAt])
+  @@map("conversations")
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+  TOOL
+}
+
+model Message {
+  id             String      @id @default(cuid())
+  conversationId String      @map("conversation_id")
+  role           MessageRole
+  content        String
+  metadata       Json?
+  tokenCount     Int?        @map("token_count")
+  latencyMs      Int?        @map("latency_ms")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+// ─── Memory ──────────────────────────────────────────────────────────────────
+
+enum MemoryType {
+  CONVERSATION
+  LONG_TERM
+  PINNED
+  KNOWLEDGE
+}
+
+enum MemorySource {
+  MANUAL
+  CONVERSATION
+  TOOL
+  SYSTEM
+}
+
+model Memory {
+  id             String       @id @default(cuid())
+  agentId        String       @map("agent_id")
+  userId         String       @map("user_id")
+  conversationId String?      @map("conversation_id")
+  type           MemoryType
+  source         MemorySource @default(MANUAL)
+  content        String
+  summary        String?
+  tags           String       @default("[]")
+  importance     Float        @default(0.5)
+  isPinned       Boolean      @default(false) @map("is_pinned")
+  metadata       Json?
+  embedding      Json?        // future vector storage placeholder
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  agent        Agent         @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([agentId])
+  @@index([userId])
+  @@index([conversationId])
+  @@index([type])
+  @@index([isPinned])
+  @@index([importance])
+  @@index([agentId, isPinned])
+  @@map("memories")
+}
+
+model KnowledgeFile {
+  id        String   @id @default(cuid())
+  agentId   String   @map("agent_id")
+  name      String
+  mimeType  String   @map("mime_type")
+  sizeBytes Int      @map("size_bytes")
+  status    String   @default("pending")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  agent Agent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId])
+  @@index([status])
+  @@map("knowledge_files")
+}
+
+// ─── Agent Loop ──────────────────────────────────────────────────────────────
+
+enum AgentStepType {
+  THINK
+  PLAN
+  CHOOSE_TOOL
+  EXECUTE
+  OBSERVE
+  RESPOND
+}
+
+enum AgentStepStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+model AgentStep {
+  id             String          @id @default(cuid())
+  agentId        String          @map("agent_id")
+  conversationId String?         @map("conversation_id")
+  type           AgentStepType
+  status         AgentStepStatus @default(PENDING)
+  content        String          @default("")
+  metadata       Json?
+  durationMs     Int?            @map("duration_ms")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  agent        Agent         @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([agentId])
+  @@index([conversationId])
+  @@map("agent_steps")
+}
+
+// ─── Tools ───────────────────────────────────────────────────────────────────
+
+enum ToolCategory {
+  UTILITY
+  SEARCH
+  COMMUNICATION
+  DEVELOPMENT
+  DATA
+}
+
+model Tool {
+  id          String       @id @default(cuid())
+  name        String       @unique
+  displayName String       @map("display_name")
+  description String
+  category    ToolCategory
+  inputSchema Json         @map("input_schema")
+  isEnabled   Boolean      @default(true) @map("is_enabled")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  executions ToolExecution[]
+
+  @@index([category])
+  @@index([isEnabled])
+  @@map("tools")
+}
+
+enum ToolExecutionStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+model ToolExecution {
+  id             String              @id @default(cuid())
+  toolId         String?             @map("tool_id")
+  toolName       String              @map("tool_name")
+  agentId        String              @map("agent_id")
+  userId         String              @map("user_id")
+  conversationId String?             @map("conversation_id")
+  input          Json
+  output         Json?
+  status         ToolExecutionStatus @default(PENDING)
+  durationMs     Int?                @map("duration_ms")
+  error          String?
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+
+  tool         Tool?         @relation(fields: [toolId], references: [id], onDelete: SetNull)
+  agent        Agent         @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([agentId])
+  @@index([userId])
+  @@index([toolId])
+  @@index([toolName])
+  @@index([conversationId])
+  @@index([status])
+  @@map("tool_executions")
+}
+
+// ─── Activity Log ────────────────────────────────────────────────────────────
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  agentId    String?  @map("agent_id")
+  action     String
+  resource   String?
+  resourceId String?  @map("resource_id")
+  metadata   Json?
+  ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agent Agent? @relation(fields: [agentId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([agentId])
+  @@index([action])
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@map("activity_logs")
+}
